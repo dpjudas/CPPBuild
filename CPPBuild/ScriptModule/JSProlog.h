@@ -11,6 +11,7 @@ var projectName = "";
 var configList = [];
 var targetList = [];
 var packageList = [];
+var repositoryList = [];
 var installerList = [];
 var packageInstallerList = [];
 var solutionFolderList = [];

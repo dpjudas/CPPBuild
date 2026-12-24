@@ -18,11 +18,17 @@ PackageManager::PackageManager(const std::string& workDir) : workDir(workDir)
 {
 	std::string buildDir = FilePath::combine(workDir, "Build");
 	packagesDir = FilePath::combine(buildDir, "Packages");
+	reposDir = FilePath::combine(buildDir, "Repos");
 }
 
 std::string PackageManager::getPackagePath(const std::string& name)
 {
 	return FilePath::combine(packagesDir, name);
+}
+
+std::string PackageManager::getRepositoryPath(const std::string& name)
+{
+	return FilePath::combine(reposDir, name);
 }
 
 const Package& PackageManager::getPackage(const std::string& name)
@@ -50,11 +56,16 @@ std::string PackageManager::getPackageCacheFilename()
 	return FilePath::combine(packagesDir, "PackageCache.json");
 }
 
-std::map<std::string, std::string> PackageManager::loadPackageCache()
+std::string PackageManager::getRepositoryCacheFilename()
+{
+	return FilePath::combine(reposDir, "RepositoryCache.json");
+}
+
+std::map<std::string, std::string> PackageManager::loadCache(const std::string& filename)
 {
 	try
 	{
-		JsonValue cache = JsonValue::parse(File::readAllText(getPackageCacheFilename()));
+		JsonValue cache = JsonValue::parse(File::readAllText(filename));
 		std::map<std::string, std::string> etags;
 		for (const JsonValue& item : cache["etags"].items())
 		{
@@ -71,7 +82,7 @@ std::map<std::string, std::string> PackageManager::loadPackageCache()
 	}
 }
 
-void PackageManager::savePackageCache(const std::map<std::string, std::string>& cache)
+void PackageManager::saveCache(const std::string& filename, const std::map<std::string, std::string>& cache)
 {
 	JsonValue items = JsonValue::array();
 	for (auto& it : cache)
@@ -83,18 +94,111 @@ void PackageManager::savePackageCache(const std::map<std::string, std::string>& 
 	}
 	JsonValue cacheJson = JsonValue::object();
 	cacheJson["etags"] = std::move(items);
-	File::writeAllText(getPackageCacheFilename(), cacheJson.to_json());
+	File::writeAllText(filename, cacheJson.to_json());
 }
 
 void PackageManager::update(const BuildSetup& setup)
 {
+	updateRepositories(setup);
+	updatePackages(setup);
+}
+
+void PackageManager::updateRepositories(const BuildSetup& setup)
+{
+	Directory::create(reposDir);
+	std::map<std::string, std::string> etags = loadCache(getRepositoryCacheFilename());
+	for (const BuildPackageRepository& repodesc : setup.project.repositories)
+	{
+		updateRepository(setup, repodesc, etags);
+	}
+	saveCache(getRepositoryCacheFilename(), etags);
+}
+
+void PackageManager::updatePackages(const BuildSetup& setup)
+{
 	Directory::create(packagesDir);
-	std::map<std::string, std::string> etags = loadPackageCache();
+	std::map<std::string, std::string> etags = loadCache(getPackageCacheFilename());
 	for (const BuildPackage& pkgdesc : setup.project.packages)
 	{
 		updatePackage(setup, pkgdesc, etags);
 	}
-	savePackageCache(etags);
+	saveCache(getPackageCacheFilename(), etags);
+}
+
+void PackageManager::updateRepository(const BuildSetup& setup, const BuildPackageRepository& repodesc, std::map<std::string, std::string>& etags)
+{
+	bool deleteZip = false;
+	std::string zipFilename;
+
+	if ((repodesc.source.size() >= 5 && repodesc.source.substr(0, 5) == "http:") ||
+		(repodesc.source.size() >= 6 && repodesc.source.substr(0, 6) == "https:"))
+	{
+		HttpUri source = repodesc.source;
+		zipFilename = FilePath::combine(packagesDir, "package.zip");
+		if (download(source, zipFilename, etags[repodesc.source]))
+		{
+			std::cout << "Downloaded " << repodesc.source << std::endl;
+		}
+		else
+		{
+			return;
+		}
+		deleteZip = true;
+	}
+	else if (!repodesc.source.empty())
+	{
+		zipFilename = FilePath::combine(setup.sourcePath, { repodesc.subdirectory, repodesc.source });
+	}
+	else
+	{
+		throw std::runtime_error("Empty package url");
+	}
+
+	// unzip repository
+	std::unique_ptr<ZipReader> zip = ZipReader::open(File::openExisting(zipFilename));
+
+	std::string repositoryDir = FilePath::combine(reposDir, repodesc.name);
+	Directory::create(repositoryDir);
+	std::unordered_set<std::string> createdDirs;
+
+	// If the zip file was produced with only one top level folder then remove it
+	std::string firstFolder;
+	bool removeFirstFolder = true;
+	for (const ZipFileEntry& entry : zip->getFiles())
+	{
+		auto pos = entry.filename.find_first_of("/\\");
+		if (pos != std::string::npos && firstFolder.empty())
+		{
+			firstFolder = entry.filename.substr(0, pos);
+		}
+		else if (pos == std::string::npos || firstFolder != entry.filename.substr(0, pos))
+		{
+			removeFirstFolder = false;
+			break;
+		}
+	}
+
+	for (const ZipFileEntry& entry : zip->getFiles())
+	{
+		if (!entry.filename.empty() && entry.filename.back() != '/' && entry.filename.back() != '\\')
+		{
+			std::string filename = FilePath::lastComponent(entry.filename);
+			std::string path = FilePath::removeLastComponent(entry.filename);
+			if (removeFirstFolder)
+				path = FilePath::removeFirstComponent(path);
+			std::string diskPath = FilePath::combine(repositoryDir, path);
+			if (createdDirs.insert(path).second)
+				Directory::create(diskPath);
+			File::writeAllBytes(FilePath::combine(diskPath, filename), zip->readAllBytes(entry.filename));
+		}
+	}
+	zip.reset();
+
+	// delete temp package
+	if (deleteZip)
+		File::tryDelete(zipFilename);
+
+	// To do: run the configure script in the repository, build the project and import the resulting packages
 }
 
 void PackageManager::updatePackage(const BuildSetup& setup, const BuildPackage& pkgdesc, std::map<std::string, std::string>& etags)
@@ -149,7 +253,7 @@ void PackageManager::updatePackage(const BuildSetup& setup, const BuildPackage& 
 	}
 
 	// delete temp package
-	if (deletePackageZip == true)
+	if (deletePackageZip)
 		File::tryDelete(packageZip);
 }
 

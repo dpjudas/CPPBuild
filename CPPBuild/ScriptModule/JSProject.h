@@ -12,6 +12,12 @@ class Project
 		return config;
 	}
 
+	static addPackageRepository(name, source) {
+		var repository = new PackageRepository(native.subdirectory, name, source);
+		repositoryList.push(repository);
+		return repository;
+	}
+
 	static addPackage(source) {
 		var pkg = new Package(native.subdirectory, source);
 		packageList.push(pkg);

@@ -184,6 +184,16 @@ public:
 	static BuildPackage fromJson(const JsonValue& json);
 };
 
+class BuildPackageRepository
+{
+public:
+	std::string subdirectory;
+	std::string name;
+	std::string source;
+
+	static BuildPackageRepository fromJson(const JsonValue& json);
+};
+
 class BuildSolutionFolder
 {
 public:
@@ -202,6 +212,7 @@ public:
 	std::vector<BuildInstaller> installers;
 	std::vector<BuildPackageInstaller> packageInstallers;
 	std::vector<BuildPackage> packages;
+	std::vector<BuildPackageRepository> repositories;
 	std::vector<BuildSolutionFolder> fileFolders; // VS only - ignored by other generators
 
 	const BuildConfiguration& getConfiguration(const std::string& name) const;

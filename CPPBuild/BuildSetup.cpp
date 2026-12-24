@@ -213,6 +213,17 @@ BuildPackage BuildPackage::fromJson(const JsonValue& json)
 
 /////////////////////////////////////////////////////////////////////////////
 
+BuildPackageRepository BuildPackageRepository::fromJson(const JsonValue& json)
+{
+	BuildPackageRepository repository;
+	repository.subdirectory = json["subdirectory"].to_string();
+	repository.name = json["name"].to_string();
+	repository.source = json["source"].to_string();
+	return repository;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
 BuildInstallerComponent BuildInstallerComponent::fromJson(const JsonValue& json)
 {
 	BuildInstallerComponent component;
@@ -284,6 +295,8 @@ BuildProject BuildProject::fromJson(const JsonValue& json)
 		proj.packageInstallers.push_back(BuildPackageInstaller::fromJson(installer));
 	for (const JsonValue& package : json["packages"].items())
 		proj.packages.push_back(BuildPackage::fromJson(package));
+	for (const JsonValue& repository : json["repositories"].items())
+		proj.repositories.push_back(BuildPackageRepository::fromJson(repository));
 	for (const JsonValue& folder : json["fileFolders"].items())
 		proj.fileFolders.push_back(BuildSolutionFolder::fromJson(folder));
 	return proj;

@@ -16,6 +16,10 @@ The **`Project`** interface is used to set up project global settings.
 
     Adds a package source.
 
+- [`Packages.addPackageRepository()`](addPackage/index.md)
+
+    Adds a repository with packages in it.
+
 - [`Project.addSubdirectory()`](addSubdirectory/index.md)
 
     Adds a subdirectory with an additional configure script.

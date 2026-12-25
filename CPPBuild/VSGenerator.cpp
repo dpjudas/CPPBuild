@@ -31,7 +31,7 @@ bool VSGenerator::writeSolution(const VSSolution* solution, const std::string& v
 	JsonValue vsinfo;
 	try
 	{
-		std::cout << "Checking for Visual Studio version" << std::endl;
+		// std::cout << "Checking for Visual Studio version" << std::endl;
 		// Microslop at its finest! After over 35 years of devenv development this was the best engineered solution they could come up with!
 		std::string vsinfotxt;
 		ConsoleProcess::runCommand("\"\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\"\" -utf8 -format json -sort", [&](const std::string& line) { vsinfotxt += line; vsinfotxt += '\n'; });
@@ -83,7 +83,7 @@ bool VSGenerator::writeSolution(const VSSolution* solution, const std::string& v
 	else
 		platformToolset = "v145"; // is there a way to find this?
 
-	std::cout << "Using platform toolset " << platformToolset.c_str() << std::endl;
+	// std::cout << "Using platform toolset " << platformToolset.c_str() << std::endl;
 
 #else
 	version = "18";

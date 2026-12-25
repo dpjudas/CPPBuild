@@ -10,6 +10,7 @@
 #include "Zip/ZipReader.h"
 #include "Zip/ZipWriter.h"
 #include "BuildSetup.h"
+#include "CPPBuild.h"
 #include <unordered_set>
 #include <iostream>
 #include <format>
@@ -134,7 +135,7 @@ void PackageManager::updateRepository(const BuildSetup& setup, const BuildPackag
 		(repodesc.source.size() >= 6 && repodesc.source.substr(0, 6) == "https:"))
 	{
 		HttpUri source = repodesc.source;
-		zipFilename = FilePath::combine(packagesDir, "package.zip");
+		zipFilename = FilePath::combine(reposDir, "repo.zip");
 		if (download(source, zipFilename, etags[repodesc.source]))
 		{
 			std::cout << "Downloaded " << repodesc.source << std::endl;
@@ -151,7 +152,7 @@ void PackageManager::updateRepository(const BuildSetup& setup, const BuildPackag
 	}
 	else
 	{
-		throw std::runtime_error("Empty package url");
+		throw std::runtime_error("Empty repository url");
 	}
 
 	// unzip repository
@@ -198,7 +199,47 @@ void PackageManager::updateRepository(const BuildSetup& setup, const BuildPackag
 	if (deleteZip)
 		File::tryDelete(zipFilename);
 
-	// To do: run the configure script in the repository, build the project and import the resulting packages
+	// Configure the repository:
+	std::cout << "Configuring repository '" << repodesc.name.c_str() << "'" << std::endl;
+	CPPBuild app(repositoryDir);
+	app.configure(repositoryDir);
+
+	// Build the repository:
+	std::cout << "Building repository '" << repodesc.name.c_str() << "'" << std::endl;
+	BuildSetup repositorySetup = app.loadBuildSetup();
+	for (const BuildConfiguration& config : repositorySetup.project.configurations)
+	{
+		app.build("all", config.name);
+	}
+
+	// Create the packages:
+	std::cout << "Creating packages for repository '" << repodesc.name.c_str() << "'" << std::endl;
+	app.createPackage();
+
+	// Import the packages:
+	std::string reposPkgDir = FilePath::combine(repositoryDir, "Build/Packages");
+	for (const BuildPackageInstaller& repoPkg : repositorySetup.project.packageInstallers)
+	{
+		std::string packageZip = FilePath::combine(reposPkgDir, repoPkg.name) + ".zip";
+
+		std::unique_ptr<ZipReader> zip = ZipReader::open(File::openExisting(packageZip));
+		Package pkg = Package::fromJson(JsonValue::parse(zip->readAllText("package.json")));
+
+		std::string packageDir = FilePath::combine(packagesDir, pkg.name);
+		Directory::create(packageDir);
+		std::unordered_set<std::string> createdDirs;
+
+		for (const ZipFileEntry& entry : zip->getFiles())
+		{
+			if (!entry.filename.empty() && entry.filename.back() != '/' && entry.filename.back() != '\\')
+			{
+				std::string path = FilePath::removeLastComponent(entry.filename);
+				if (createdDirs.insert(path).second)
+					Directory::create(FilePath::combine(packageDir, path));
+				File::writeAllBytes(FilePath::combine(packageDir, entry.filename), zip->readAllBytes(entry.filename));
+			}
+		}
+	}
 }
 
 void PackageManager::updatePackage(const BuildSetup& setup, const BuildPackage& pkgdesc, std::map<std::string, std::string>& etags)

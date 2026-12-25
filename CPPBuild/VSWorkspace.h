@@ -22,6 +22,8 @@ class VSWorkspace
 public:
 	static bool generate(const BuildSetup& setup, PackageManager* packages, const std::string& workDir, const std::string& cppbuildDir, const std::string& vsversion);
 
+	static std::string getActivePlatform();
+
 private:
 	VSWorkspace(const BuildSetup& setup, PackageManager* packages, const std::string& workDir, const std::string& cppbuildDir, const std::string& vsversion);
 	bool generate();
@@ -29,8 +31,6 @@ private:
 	VSGuids loadSolutionGuids(const std::string& cppbuildDir);
 	void saveSolutionGuids(const VSGuids& guids, const std::string& cppbuildDir);
 	std::string addPathToCommand(std::string cmdline, const std::string& configName, const BuildSetup& setup, const std::string& workDir);
-
-	static std::string getActivePlatform();
 
 	static std::string createGuid();
 

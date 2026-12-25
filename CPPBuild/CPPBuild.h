@@ -23,6 +23,8 @@ public:
 	void setProperty(std::string name, std::string value, bool global);
 	void listProperties();
 
+	BuildSetup loadBuildSetup();
+
 private:
 	bool updateMakefile();
 	JsonValue runConfigureScript(const std::string& sourcePath, const JsonValue& properties);
@@ -32,8 +34,6 @@ private:
 	std::string getGlobalConfigDir();
 	std::string getLocalConfigDir();
 	static JsonValue loadProperties(const std::string& filename);
-
-	BuildSetup loadBuildSetup();
 
 	static std::vector<std::string> getBuildOrder(BuildSetup& setup, std::string target, std::string configuration);
 	static void addTarget(std::vector<std::string>& buildOrder, const BuildTarget* target, std::unordered_map<std::string, const BuildTarget*>& allTargets, std::unordered_set<std::string>& added, int depth);

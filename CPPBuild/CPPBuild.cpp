@@ -3,6 +3,7 @@
 #include "CPPBuild.h"
 #include "Target.h"
 #include "VSWorkspace.h"
+#include "ConsoleProcess.h"
 #include "MakefileWorkspace.h"
 #include "BuildSetup.h"
 #include "PackageManager.h"
@@ -238,6 +239,41 @@ int CPPBuild::postBuild(std::string targetName, std::string configuration, bool 
 int CPPBuild::build(std::string targetName, std::string configuration, bool nodeps)
 {
 	BuildSetup setup = loadBuildSetup();
+
+#ifdef WIN32 // To do: we need a better way to decide if the primary build tool is ourselves or msbuild
+	if (targetName == "all")
+	{
+		std::string msbuild;
+		try
+		{
+			JsonValue vsinfo;
+			std::string vsinfotxt;
+			ConsoleProcess::runCommand("\"\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\"\" -utf8 -format json -sort -find MSBuild\\**\\Bin\\MSBuild.exe", [&](const std::string& line) { vsinfotxt += line; vsinfotxt += '\n'; });
+			vsinfo = JsonValue::parse(vsinfotxt);
+
+			// Hmm, how to link the right executable for the VS version we want with this godlike vswhere tool...
+			for (auto& filename : vsinfo.items())
+			{
+				msbuild = filename.to_string();
+				break;
+			}
+		}
+		catch (...)
+		{
+			throw std::runtime_error("Could not run \"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\"");
+		}
+
+		std::string platform = VSWorkspace::getActivePlatform();
+		std::string solutionName = FilePath::combine(workDir, setup.project.name + ".sln");
+		std::string commandline = "\"\"" + msbuild + "\" /nologo /v:m /t:Build \"/p:Configuration=" + configuration + ";Platform=" + platform + "\" \"" + solutionName + "\"\"";
+		//std::cout << "Running command: " << commandline.c_str() << std::endl;
+		int result = ConsoleProcess::runCommand(commandline, [=, this](const std::string& line) { std::cout << line.c_str() << std::endl; });
+		if (result != 0)
+			throw std::runtime_error("Build failed");
+		return 0;
+	}
+#endif
+
 	PackageManager packages(workDir);
 	std::vector<std::string> order = nodeps ? std::vector<std::string>{ targetName } : getBuildOrder(setup, targetName, configuration);
 	for (std::string name : order)

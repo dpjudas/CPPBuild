@@ -74,6 +74,10 @@ The **`Target`** interface is used to describe targets.
 
     Add packages to use.
 
+- [`Target.addCustomCommand()`](addCustomCommand/index.md)
+
+    Add custom command to target.
+
 - [`Target.setWebRootPath()`](setWebRootPath/index.md)
 
     Set path to folder containing static files to be included.
